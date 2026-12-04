@@ -1,0 +1,57 @@
+#!/bin/bash
+# Fake `security` for unit tests. Keeps items in $FAKE_KEYCHAIN ("<service>\t<password>" per line)
+# and appends every call's arguments to $FAKE_SECURITY_LOG, so tests can assert on exactly what
+# pwdless puts on the command line.
+set -eu
+
+printf '%s\n' "$*" >> "$FAKE_SECURITY_LOG"
+
+cmd='' service='' want_password=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    find-generic-password | add-generic-password | delete-generic-password) cmd=$1 ;;
+    -s)
+      service=$2
+      shift
+      ;;
+    -w) want_password=1 ;;
+    -a | -l) shift ;;
+    -U) ;;
+    *)
+      echo "fake security: unexpected argument: $1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+case $cmd in
+  find-generic-password)
+    password=$(awk -F '\t' -v s="$service" '$1 == s { print $2 }' "$FAKE_KEYCHAIN")
+    if [ -z "$password" ]; then
+      echo "fake security: no item $service" >&2
+      exit 44
+    fi
+    if [ "$want_password" = 1 ]; then printf '%s\n' "$password"; fi
+    ;;
+  add-generic-password)
+    # Like the real security command without a terminal: whatever is missing, empty or different
+    # ends up as an empty password, and it still reports success.
+    # IFS= keeps leading and trailing spaces, as the real security command does.
+    IFS= read -r first || first=''
+    IFS= read -r second || second=''
+    if [ -z "$first" ] || [ "$first" != "$second" ]; then first=''; fi
+    grep -v -F "$service"$'\t' "$FAKE_KEYCHAIN" > "$FAKE_KEYCHAIN.tmp" || true
+    printf '%s\t%s\n' "$service" "$first" >> "$FAKE_KEYCHAIN.tmp"
+    mv "$FAKE_KEYCHAIN.tmp" "$FAKE_KEYCHAIN"
+    ;;
+  delete-generic-password)
+    if grep -q -F "$service"$'\t' "$FAKE_KEYCHAIN"; then
+      grep -v -F "$service"$'\t' "$FAKE_KEYCHAIN" > "$FAKE_KEYCHAIN.tmp" || true
+      mv "$FAKE_KEYCHAIN.tmp" "$FAKE_KEYCHAIN"
+    else
+      exit 44
+    fi
+    ;;
+  *) exit 2 ;;
+esac

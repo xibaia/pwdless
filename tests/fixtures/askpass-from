@@ -1,0 +1,12 @@
+#!/bin/bash
+# Test helper: runs a program the way ssh runs its SSH_ASKPASS program, i.e. from a parent that
+# pwdless's askpass mode accepts, whose PID equals $PWDLESS_PID and whose name equals $PWDLESS_SSH's.
+#
+#   askpass-from <askpass-program> <prompt>
+#
+# The caller provides PWDLESS_HOST and PWDLESS_HOSTNAME in the environment, as pwdless does for ssh.
+set -eu
+
+program=$1
+prompt=$2
+PWDLESS_ASKPASS=1 PWDLESS_PID=$$ PWDLESS_SSH=/bin/bash "$program" "$prompt"

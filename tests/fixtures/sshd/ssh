@@ -1,0 +1,23 @@
+#!/bin/bash
+# ssh for the integration tests: the real ssh, pinned to the test's own HOME.
+# OpenSSH takes the home directory from the account database rather than from $HOME. Without this,
+# tests that run with a throw-away HOME (to keep the Keychain separate) would still read and write
+# the real ~/.ssh of whoever runs them.
+#
+# The control connection lives in the test HOME too and closes by itself after a few seconds, so
+# that no background ssh process outlives the tests. The timeouts make a connection that nobody
+# answers give up instead of hanging the test run.
+home=$HOME
+conf=$home/.ssh/config
+[ -f "$conf" ] || conf=none
+exec /usr/bin/ssh \
+  -F "$conf" \
+  -o "UserKnownHostsFile=$home/.ssh/known_hosts" \
+  -o GlobalKnownHostsFile=/dev/null \
+  -o "ControlPath=$home/.ssh/cm-%C" \
+  -o ControlPersist=5s \
+  -o PubkeyAuthentication=no \
+  -o ConnectTimeout=10 \
+  -o ServerAliveInterval=5 \
+  -o ServerAliveCountMax=3 \
+  "$@"

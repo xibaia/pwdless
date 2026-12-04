@@ -1,0 +1,24 @@
+#!/bin/bash
+# Fake `ssh` for the unit tests. It hands `-G` to the real ssh but points that at the test's own
+# ~/.ssh/config, because OpenSSH takes the home directory from the account database rather than
+# from $HOME, and would otherwise read the config of whoever runs the tests. Every other call is
+# only recorded: the arguments, the SSH_ASKPASS environment, and whether pwdless's own PID survived
+# into ssh. Nothing here ever connects anywhere.
+set -eu
+
+real_ssh=/usr/bin/ssh
+
+{
+  printf 'args: %s\n' "$*"
+  printf 'pid kept: %s\n' "$(if [ "${PWDLESS_PID:-}" = "$$" ]; then echo yes; else echo no; fi)"
+  env | grep -E '^(SSH_ASKPASS|SSH_ASKPASS_REQUIRE|PWDLESS_)' | sort
+} >> "$FAKE_SSH_LOG"
+
+if [ "${1:-}" = -G ]; then
+  conf=$HOME/.ssh/config
+  [ -f "$conf" ] || conf=none
+  exec "$real_ssh" -F "$conf" "$@"
+fi
+if [ "${1:-}" = -V ]; then exec "$real_ssh" -V; fi
+[ "${1:-}" != -O ] || exit 255 # no reusable connection exists in unit tests
+exit "${FAKE_SSH_EXIT:-0}"

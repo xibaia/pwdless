@@ -1,0 +1,29 @@
+# pwdless keeps its passwords in the macOS Keychain, and its tests expect macOS too, so there is no
+# Linux job.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.macos }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The version pwdless is developed on, and the newest one GitHub offers.
+        macos: [macos-15, macos-latest]
+    runs-on: ${{ matrix.macos }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install bats-core shellcheck shfmt fish
+      - name: Lint and unit tests
+        run: make check
+      - name: Integration tests
+        run: make test-integration

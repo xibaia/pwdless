@@ -1,0 +1,46 @@
+#compdef pwdless
+# Completion for pwdless. Written by `pwdless completion install`; edits here will be overwritten.
+
+_pwdless() {
+  local -a subcommands hosts
+  subcommands=(
+    'add:Add a host and store its password in the Keychain'
+    'list:List hosts'
+    'passwd:Store a new password for a host'
+    'rm:Remove a host and its stored password'
+    'doctor:Check the installation and every host'
+    "sync:Move pwdless's data directory"
+    'completion:Install or remove shell completions'
+    "uninstall:Remove pwdless's files (hosts and passwords are kept)"
+    'help:Show help'
+  )
+  # pwdless prints "alias<TAB>user@host"; _describe takes "alias:description".
+  hosts=(${(f)"$(command pwdless _complete 2>/dev/null)"})
+  hosts=(${hosts//$'\t'/:})
+
+  if (( CURRENT == 2 )); then
+    _describe 'subcommand' subcommands
+    _describe 'pwdless host' hosts
+  elif [[ ${words[2]} == (passwd|rm) ]]; then
+    (( CURRENT == 3 )) && _describe 'pwdless host' hosts
+    [[ ${words[2]} == rm ]] && _arguments '--yes[Do not ask for confirmation]'
+  elif [[ ${words[2]} == add ]]; then
+    _arguments \
+      '--host[IP address or domain name]:host:' \
+      '--user[Login user]:user:' \
+      '--port[Port]:port:' \
+      '--persist[How long to keep the connection reusable (e.g. 4h), or no]:duration:'
+  elif [[ ${words[2]} == sync ]]; then
+    (( CURRENT == 3 )) && _describe 'subcommand' 'init:Move the data directory into a directory'
+  elif [[ ${words[2]} == completion ]]; then
+    if (( CURRENT == 3 )); then
+      _describe 'subcommand' 'install:Install completions' 'uninstall:Remove completions' 'path:Show where completions would go'
+    else
+      _values 'shell' fish zsh bash
+    fi
+  elif [[ ${words[2]} == uninstall ]]; then
+    _arguments '--yes[Do not ask for confirmation]'
+  fi
+}
+
+_pwdless "$@"

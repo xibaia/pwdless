@@ -1,0 +1,69 @@
+#!/bin/sh
+# pwdless — zero-prompt SSH for hosts that only accept password authentication.
+# Passwords live in the macOS Keychain and are handed to ssh through SSH_ASKPASS.
+# Layout: lib/core.sh (shared helpers), lib/commands/*.sh (one file per subcommand), lib/askpass.sh.
+# shellcheck shell=sh disable=SC3043
+
+set -eu
+
+PWDLESS_VERSION=0.1.0
+
+# Follow symlinks: pwdless is usually reached through a link in a bin directory on PATH.
+PWDLESS_SELF=$0
+case $PWDLESS_SELF in
+  */*) ;;
+  *)
+    PWDLESS_SELF=$(command -v -- "$PWDLESS_SELF" 2> /dev/null) || {
+      printf 'pwdless: cannot locate myself (%s)\n' "$0" >&2
+      exit 1
+    }
+    ;;
+esac
+while [ -L "$PWDLESS_SELF" ]; do
+  target=$(readlink "$PWDLESS_SELF")
+  case $target in
+    /*) PWDLESS_SELF=$target ;;
+    *) PWDLESS_SELF=$(dirname "$PWDLESS_SELF")/$target ;;
+  esac
+done
+PWDLESS_ROOT=$(cd "$(dirname "$PWDLESS_SELF")/.." && pwd)
+PWDLESS_SELF=$PWDLESS_ROOT/bin/pwdless
+
+. "$PWDLESS_ROOT/lib/core.sh"
+
+# ssh runs this script as its askpass program, with the prompt as the only argument.
+if [ "${PWDLESS_ASKPASS:-}" = 1 ]; then
+  . "$PWDLESS_ROOT/lib/askpass.sh"
+  askpass_main "$@"
+  exit $?
+fi
+
+main() {
+  local command="${1:-help}"
+  if [ $# -gt 0 ]; then
+    shift
+  fi
+  case $command in
+    help | --help | -h)
+      . "$PWDLESS_ROOT/lib/commands/help.sh"
+      cmd_help
+      ;;
+    --version | -V)
+      printf 'pwdless %s\n' "$PWDLESS_VERSION"
+      ;;
+    add | list | passwd | rm | doctor | sync | completion | uninstall | _complete)
+      # shellcheck disable=SC1090
+      . "$PWDLESS_ROOT/lib/commands/$command.sh"
+      "cmd_$command" "$@"
+      ;;
+    -*)
+      usage_error "unknown option: $command"
+      ;;
+    *)
+      . "$PWDLESS_ROOT/lib/commands/connect.sh"
+      cmd_connect "$command" "$@"
+      ;;
+  esac
+}
+
+main "$@"
