@@ -31,6 +31,25 @@ use_fake_ssh() {
   : >"$FAKE_SSH_LOG"
 }
 
+# Refuse only the final rename of the SSH config, after the candidate is complete.
+fail_config_replacement() {
+  local fixture_bin=$BATS_TEST_TMPDIR/failing-mv
+  mkdir -p "$fixture_bin"
+  cat >"$fixture_bin/mv" <<'SH'
+#!/bin/sh
+destination=
+for destination do
+  :
+done
+[ "$destination" != "$FAIL_CONFIG_REPLACEMENT" ] || exit 1
+exec /bin/mv "$@"
+SH
+  chmod +x "$fixture_bin/mv"
+  PATH="$fixture_bin:$PATH"
+  export PATH
+  export FAIL_CONFIG_REPLACEMENT="$1"
+}
+
 # store_password <password>: feeds a password to `pwdless add` / `pwdless passwd` the way a script would.
 store_password() {
   printf '%s\n%s\n' "$1" "$1"

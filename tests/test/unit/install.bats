@@ -59,8 +59,9 @@ echo mine' ]
 
 @test "uninstall removes what install.sh created and puts ~/.ssh/config back as it was" {
   install_pwdless
-  mkdir -p "$HOME/.ssh"
-  printf 'Host own\n  HostName 198.51.100.7\n' >"$HOME/.ssh/config"
+  mkdir -p "$HOME/.ssh" "$HOME/dotfiles"
+  ln -s ../dotfiles/ssh "$HOME/.ssh/config"
+  printf 'Host own\n  HostName 198.51.100.7' >"$HOME/dotfiles/ssh"
   cp "$HOME/.ssh/config" "$BATS_TEST_TMPDIR/before"
   store_password pw | "$prefix/pwdless" add demo --host 192.0.2.10
   [ -f "$data/bin/pwdless" ]
@@ -69,10 +70,30 @@ echo mine' ]
   [ "$status" -eq 0 ]
   [ ! -e "$prefix/pwdless" ]
   [ ! -e "$data" ]
+  [ "$(readlink "$HOME/.ssh/config")" = ../dotfiles/ssh ]
   cmp "$BATS_TEST_TMPDIR/before" "$HOME/.ssh/config"
   # Host definitions and passwords are kept on purpose.
   [ -f "$HOME/.config/pwdless/hosts/demo.conf" ]
   grep -q 'pwdless/demo' "$FAKE_KEYCHAIN"
+}
+
+@test "uninstall keeps the original config and launcher if config replacement fails" {
+  install_pwdless
+  store_password pw | "$prefix/pwdless" add demo --host 192.0.2.10
+  cp "$HOME/.ssh/config" "$BATS_TEST_TMPDIR/before"
+  fail_config_replacement "$HOME/.ssh/config"
+
+  run "$prefix/pwdless" uninstall --yes
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'cannot replace'* ]]
+  cmp "$BATS_TEST_TMPDIR/before" "$HOME/.ssh/config"
+  [ -x "$prefix/pwdless" ]
+  [ -x "$data/bin/pwdless" ]
+
+  unset FAIL_CONFIG_REPLACEMENT
+  run "$prefix/pwdless" uninstall --yes
+  [ "$status" -eq 0 ]
+  [ ! -s "$HOME/.ssh/config" ]
 }
 
 @test "uninstall needs confirmation" {

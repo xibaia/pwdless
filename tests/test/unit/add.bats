@@ -57,14 +57,35 @@ add_without_host() {
   cmp "$BATS_TEST_TMPDIR/before" "$HOME/.ssh/config.pwdless-bak"
 }
 
-@test "~/.ssh/config that is a symlink stays a symlink" {
+@test "add follows a chain of relative symlinks and preserves the target's permissions" {
   mkdir -p "$HOME/dotfiles" "$HOME/.ssh"
-  printf 'Host own\n' > "$HOME/dotfiles/config"
-  ln -s "$HOME/dotfiles/config" "$(config)"
+  printf 'Host own\n' > "$HOME/dotfiles/my config"
+  chmod 640 "$HOME/dotfiles/my config"
+  ln -s 'my config' "$HOME/dotfiles/ssh"
+  ln -s ../dotfiles/ssh "$(config)"
   run add_host demo --host 192.0.2.10
   [ "$status" -eq 0 ]
-  [ -L "$(config)" ]
-  grep -q '^Include ' "$HOME/dotfiles/config"
+  [ "$(readlink "$(config)")" = ../dotfiles/ssh ]
+  [ "$(readlink "$HOME/dotfiles/ssh")" = 'my config' ]
+  grep -q '^Include ' "$HOME/dotfiles/my config"
+  [ "$(mode_of "$HOME/dotfiles/my config")" = 640 ]
+}
+
+@test "a failed config replacement leaves the original intact and can be retried" {
+  mkdir -p "$HOME/.ssh"
+  printf 'Host own\n  HostName 198.51.100.7\n' > "$(config)"
+  cp "$(config)" "$BATS_TEST_TMPDIR/before"
+  fail_config_replacement "$(config)"
+  run add_host demo --host 192.0.2.10
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'cannot replace'* ]]
+  cmp "$BATS_TEST_TMPDIR/before" "$(config)"
+  [ ! -e "$(host_file demo)" ]
+  [ ! -s "$FAKE_KEYCHAIN" ]
+
+  unset FAIL_CONFIG_REPLACEMENT
+  run add_host demo --host 192.0.2.10
+  [ "$status" -eq 0 ]
 }
 
 @test "adding a second host does not add the Include line twice" {

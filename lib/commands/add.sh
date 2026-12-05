@@ -59,7 +59,15 @@ cmd_add() {
   fi
 
   # The password goes in first: if the user abandons the prompt, nothing else has been written.
+  local had_password=''
+  if keychain_has "$alias"; then had_password=1; fi
   keychain_set "$alias"
+  if ! update_ssh_include add; then
+    if [ -z "$had_password" ]; then
+      keychain_delete "$alias" || warn "could not remove the password just stored for '$alias'"
+    fi
+    return 1
+  fi
 
   mkdir -p "$PWDLESS_HOSTS_DIR" || die "cannot create $PWDLESS_HOSTS_DIR"
   chmod 700 "$PWDLESS_DATA_DIR" "$PWDLESS_HOSTS_DIR"
@@ -76,7 +84,6 @@ cmd_add() {
     fi
   } > "$(host_file "$alias")"
   chmod 600 "$(host_file "$alias")"
-  ensure_include
 
   printf "Added '%s'. Connect with: pwdless %s\n" "$alias" "$alias"
 }
