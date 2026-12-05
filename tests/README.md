@@ -29,10 +29,11 @@ server of its own. Three things make that work, and each of them was learned the
   ssh itself starts for a `ProxyJump` runs the real binary and would otherwise use the real
   `~/.ssh` of whoever runs the tests.
 - **The `security` command does read `$HOME`.** With the test HOME it works on a temporary Keychain,
-  created in `$HOME/Library/Keychains` and made the user's search list for the duration of the
-  test. It cannot reach yours. A test that skips this step writes into the real login Keychain.
-- **Trusting a host key is a person's decision**, and the tests run without a terminal. They trust
-  the test server's key up front, with `ssh-keyscan`.
+  created in `$HOME/Library/Keychains` and unlocked before being selected as the test default.
+  The test sets its search list to that keychain and deletes it at teardown.
+- **Trusting a host key is a person's decision.** The tests normally trust the test server's key
+  up front with `ssh-keyscan`. The installed CLI test uses macOS's `expect` in a pseudoterminal to
+  confirm the loopback server's host key through the real prompt before testing connection reuse.
 
 The path is short because a control socket's path has to stay under 104 bytes on macOS.
 

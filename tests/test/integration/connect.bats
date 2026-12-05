@@ -124,3 +124,33 @@ teardown() {
   run security find-generic-password -s pwdless/demo
   [ "$status" -eq 44 ]
 }
+
+@test "a fresh install can confirm a host key, log in, reuse the connection and uninstall" {
+  local prefix="$HOME/bin"
+  sh "$PWDLESS_ROOT_DIR/install.sh" --prefix "$prefix"
+  local PWDLESS="$prefix/pwdless"
+  printf 'Host own\n  HostName 198.51.100.7\n' >"$HOME/.ssh/config"
+  cp "$HOME/.ssh/config" "$HOME/ssh-config.original"
+  : >"$HOME/.ssh/known_hosts"
+
+  it_add demo
+  run it_confirm_host demo hostname
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'Are you sure you want to continue connecting'* ]]
+  [[ "$output" == *sshd-stub* ]]
+  [ "$(auth_attempts)" -eq 1 ]
+  run it_connect demo hostname
+  [ "$status" -eq 0 ]
+  [ "$output" = sshd-stub ]
+  [ "$(auth_attempts)" -eq 1 ]
+  ssh -O exit demo
+
+  run "$PWDLESS" uninstall --yes
+  [ "$status" -eq 0 ]
+  [ ! -e "$PWDLESS" ]
+  [ ! -e "$HOME/.local/share/pwdless" ]
+  cmp "$HOME/ssh-config.original" "$HOME/.ssh/config"
+  [ -f "$HOME/.config/pwdless/hosts/demo.conf" ]
+  run security find-generic-password -s pwdless/demo
+  [ "$status" -eq 0 ]
+}

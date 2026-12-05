@@ -61,11 +61,11 @@ nothing high. Four findings were fixed, each with a test:
 - **A `~/.ssh` created by pwdless was readable by other users.** It is created with mode 700, as ssh
   does.
 
-Known, and left for later:
+Before v0.1.0, `add` and `uninstall` were changed to stage the edited SSH config next to the original
+and replace it atomically. They follow symlinks to the target. The tests cover a failed replacement
+and a retry for each command.
 
-- `~/.ssh/config` is rewritten in place, truncated and then written, so that a symlink to it
-  stays intact. A crash in between loses the file. `pwdless add` keeps a copy beside it, as
-  `.pwdless-bak`; `pwdless uninstall` does not.
+Known, and left for later:
 - The zsh completion file goes to one of two directories, depending on whether oh-my-zsh is
   installed. Install and uninstall disagree when that changes in between.
 

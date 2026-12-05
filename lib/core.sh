@@ -136,41 +136,90 @@ keychain_set() {
   printf '%s\n%s\n' "$first" "$second" | security add-generic-password -s "$service" -a "$1" -l "$label" -U -w
 }
 
-# Makes sure ssh reads pwdless's host files. The user's config is touched by adding or removing that
-# one line only. It is written through a symlink when it is one, as dotfile managers set that up;
-# renaming a new file over it would break such a link.
-ensure_include() {
-  local tmp
-  if [ ! -d "$PWDLESS_SSH_DIR" ]; then
-    # ssh makes ~/.ssh private when it creates it. So does pwdless.
-    mkdir -p "$PWDLESS_SSH_DIR" || die "cannot create $PWDLESS_SSH_DIR"
-    chmod 700 "$PWDLESS_SSH_DIR"
-  fi
-  if [ -f "$PWDLESS_SSH_CONFIG" ] && grep -qsxF "$PWDLESS_INCLUDE_LINE" "$PWDLESS_SSH_CONFIG"; then
-    return 0
-  fi
-  if [ -e "$PWDLESS_SSH_CONFIG" ]; then
-    cp -p "$PWDLESS_SSH_CONFIG" "$PWDLESS_SSH_CONFIG.pwdless-bak" || die "cannot back up $PWDLESS_SSH_CONFIG"
-  fi
-  tmp=$(mktemp) || die "cannot create a temporary file"
-  {
-    printf '%s\n' "$PWDLESS_INCLUDE_LINE"
-    if [ -e "$PWDLESS_SSH_CONFIG" ]; then cat "$PWDLESS_SSH_CONFIG"; fi
-  } > "$tmp" || die "cannot prepare $PWDLESS_SSH_CONFIG"
-  cat "$tmp" > "$PWDLESS_SSH_CONFIG"
-  rm -f "$tmp"
-  chmod 600 "$PWDLESS_SSH_CONFIG"
+# Follow dotfile managers' symlinks to the file we can replace, including relative links and
+# dangling links whose target can be created. Bound the walk in case there is a symlink loop.
+ssh_config_target() {
+  local target="$PWDLESS_SSH_CONFIG" link hops=0
+  while [ -L "$target" ]; do
+    [ "$hops" -lt 40 ] || return 1
+    link=$(readlink "$target") || return 1
+    case $link in
+      /*) target=$link ;;
+      *) target=${target%/*}/$link ;;
+    esac
+    hops=$((hops + 1))
+  done
+  printf '%s\n' "$target"
 }
 
-remove_include() {
-  local tmp
-  [ -f "$PWDLESS_SSH_CONFIG" ] || return 0
-  grep -qsxF "$PWDLESS_INCLUDE_LINE" "$PWDLESS_SSH_CONFIG" || return 0
-  tmp=$(mktemp) || die "cannot create a temporary file"
-  grep -vxF "$PWDLESS_INCLUDE_LINE" "$PWDLESS_SSH_CONFIG" > "$tmp" || true
-  cat "$tmp" > "$PWDLESS_SSH_CONFIG"
-  rm -f "$tmp"
-}
+# Stage the new config next to the target so one rename commits the completed edit.
+update_ssh_include() (
+  local action="$1" target candidate snapshot='' snapshot_dir match_status=0 last_byte
+  local backup="$PWDLESS_SSH_CONFIG.pwdless-bak"
+  if [ "$action" = add ] && [ ! -d "$PWDLESS_SSH_DIR" ]; then
+    (umask 077 && mkdir -p "$PWDLESS_SSH_DIR") || die "cannot create $PWDLESS_SSH_DIR"
+  fi
+  target=$(ssh_config_target) || die "cannot resolve $PWDLESS_SSH_CONFIG"
+  if [ -e "$target" ]; then
+    [ -f "$target" ] || die "$PWDLESS_SSH_CONFIG is not a regular file"
+    grep -qxF -- "$PWDLESS_INCLUDE_LINE" "$target" || match_status=$?
+    [ "$match_status" -le 1 ] || die "cannot read $PWDLESS_SSH_CONFIG"
+    case $action:$match_status in
+      add:0 | remove:1) exit 0 ;;
+    esac
+    [ -w "$target" ] || die "cannot write $PWDLESS_SSH_CONFIG"
+  elif [ "$action" = remove ]; then
+    exit 0
+  fi
+
+  candidate=$(mktemp "${target%/*}/.pwdless-config.XXXXXX") || die "cannot prepare $PWDLESS_SSH_CONFIG"
+  trap 'rm -f "$candidate" ${snapshot:+"$snapshot"}' EXIT
+  trap 'exit 1' HUP INT TERM
+  if [ -f "$target" ]; then
+    snapshot_dir=${target%/*}
+    if [ "$action" = add ]; then snapshot_dir=$PWDLESS_SSH_DIR; fi
+    snapshot=$(mktemp "$snapshot_dir/.pwdless-original.XXXXXX") || die "cannot copy $PWDLESS_SSH_CONFIG"
+    cp -p "$target" "$snapshot" || die "cannot copy $PWDLESS_SSH_CONFIG"
+    # A concurrent add may have installed the line between the first check and the copy.
+    if [ "$action" = add ] && grep -qxF -- "$PWDLESS_INCLUDE_LINE" "$snapshot"; then exit 0; fi
+    cp -p "$snapshot" "$candidate" || die "cannot prepare $PWDLESS_SSH_CONFIG"
+  fi
+
+  if [ "$action" = add ]; then
+    {
+      printf '%s\n' "$PWDLESS_INCLUDE_LINE" &&
+        { [ -z "$snapshot" ] || cat "$snapshot"; }
+    } > "$candidate" || die "cannot prepare $PWDLESS_SSH_CONFIG"
+  else
+    # Keep the final line byte-for-byte when the original has no trailing newline.
+    last_byte=$(tail -c 1 "$snapshot") || die "cannot read $PWDLESS_SSH_CONFIG"
+    PWDLESS_LINE=$PWDLESS_INCLUDE_LINE PWDLESS_LAST_BYTE=$last_byte awk '
+      NR > 1 && previous != ENVIRON["PWDLESS_LINE"] { print previous }
+      { previous = $0 }
+      END {
+        if (NR && previous != ENVIRON["PWDLESS_LINE"]) {
+          printf "%s%s", previous, (ENVIRON["PWDLESS_LAST_BYTE"] == "" ? "\n" : "")
+        }
+      }
+    ' "$snapshot" > "$candidate" || die "cannot prepare $PWDLESS_SSH_CONFIG"
+  fi
+
+  # Another command or editor may have changed the config while we prepared the edit.
+  [ "$(ssh_config_target)" = "$target" ] || die "$PWDLESS_SSH_CONFIG changed while editing; try again"
+  if [ -n "$snapshot" ]; then
+    cmp -s "$snapshot" "$target" || die "$PWDLESS_SSH_CONFIG changed while editing; try again"
+    if [ "$action" = add ]; then
+      if [ -d "$backup" ] || ! mv -f "$snapshot" "$backup"; then
+        die "cannot back up $PWDLESS_SSH_CONFIG"
+      fi
+    fi
+  else
+    [ ! -e "$target" ] && [ ! -L "$target" ] || die "$PWDLESS_SSH_CONFIG changed while editing; try again"
+  fi
+  if [ -d "$target" ] || ! mv -f "$candidate" "$target"; then
+    die "cannot replace $PWDLESS_SSH_CONFIG"
+  fi
+)
 
 # confirm <question>: asks on the terminal. Fails when there is no terminal to ask in.
 confirm() {
