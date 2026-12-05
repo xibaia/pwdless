@@ -26,4 +26,5 @@ jobs:
       - name: Lint and unit tests
         run: make check
       - name: Integration tests
+        timeout-minutes: 5
         run: make test-integration

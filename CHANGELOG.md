@@ -5,6 +5,8 @@ pwdless follows [Semantic Versioning](https://semver.org/) and the layout of
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
 ### Added
 
 - `pwdless add`, `pwdless passwd`, `pwdless rm` and `pwdless list`: host definitions in
@@ -19,3 +21,8 @@ pwdless follows [Semantic Versioning](https://semver.org/) and the layout of
 - Tests: unit tests with a fake `security` and a fake `ssh`; integration tests with the real ssh
   and the real Keychain against a local SSH server.
 - A CI workflow for GitHub Actions and a Homebrew formula.
+
+### Fixed
+
+- Replace the SSH config atomically in `add` and `uninstall`. Preserve symlinks, existing permissions,
+  and the original config if the replacement fails.

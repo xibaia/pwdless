@@ -11,15 +11,18 @@ start_integration_environment() {
   export HOME
   HOME=$(mktemp -d /tmp/pwdless-it.XXXXXX)
 
-  # OpenSSH does not look at $HOME, but the security command does: with this HOME the Keychain
-  # calls of the tests cannot reach the Keychain of the user running them.
-  local keychain=$HOME/Library/Keychains/login.keychain-db
-  mkdir -p "$HOME/.ssh" "$HOME/Library/Keychains"
-  security create-keychain -p keychain-password "$keychain"
-  security list-keychains -d user -s "$keychain"
-  security default-keychain -d user -s "$keychain"
-  security unlock-keychain -p keychain-password "$keychain" </dev/null
-  security set-keychain-settings "$keychain"
+  # Give the test its own named keychain, then unlock it before selecting it as the default.
+  # macos-latest failed to unlock a temporary keychain named login.keychain-db after it was
+  # already selected as the default.
+  local keychain_password
+  keychain_password=$(/usr/bin/openssl rand -hex 16)
+  STUB_KEYCHAIN=$HOME/Library/Keychains/pwdless-test.keychain-db
+  mkdir -p "$HOME/.ssh" "$HOME/Library/Keychains" "$HOME/Library/Preferences"
+  security create-keychain -p "$keychain_password" "$STUB_KEYCHAIN"
+  security set-keychain-settings "$STUB_KEYCHAIN"
+  security unlock-keychain -p "$keychain_password" "$STUB_KEYCHAIN" </dev/null
+  security list-keychains -d user -s "$STUB_KEYCHAIN"
+  security default-keychain -d user -s "$STUB_KEYCHAIN"
 
   # From here on, ssh is the wrapper that pins the real ssh to this HOME.
   PATH="$FIXTURES/sshd:$PATH"
@@ -48,6 +51,7 @@ stop_integration_environment() {
   for host in $STUB_HOSTS; do ssh -O exit "$host" >/dev/null 2>&1 || true; done
   kill "$STUB_PID" 2>/dev/null || true
   wait "$STUB_PID" 2>/dev/null || true
+  if [ -f "$STUB_KEYCHAIN" ]; then security delete-keychain "$STUB_KEYCHAIN"; fi
   rm -rf "$HOME"
 }
 
@@ -70,6 +74,22 @@ it_add() {
 # it_connect: runs pwdless the way an agent would, with no controlling terminal at all.
 it_connect() {
   without_terminal "$PWDLESS" "$@"
+}
+
+# Accept the loopback test server's host key through the same terminal prompt a person sees.
+it_confirm_host() {
+  LC_ALL=C /usr/bin/expect -f - "$PWDLESS" "$@" <<'TCL'
+set timeout 15
+spawn -noecho {*}$argv
+expect {
+  -exact "Are you sure you want to continue connecting" {
+    send -- "yes\r"
+    exp_continue
+  }
+  timeout { exit 124 }
+  eof { exit [lindex [wait] 3] }
+}
+TCL
 }
 
 # auth_attempts: how many passwords the test server has seen so far.
