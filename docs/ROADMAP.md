@@ -20,8 +20,8 @@ The decisions behind the shape of it are in [the first architecture decision rec
 | M0 | Repository, lint and test tooling | done |
 | M1 | `add`, `connect`, `passwd`, `rm`, `list` with Keychain storage | done |
 | M2 | `doctor`, completions for fish, zsh and bash, `install.sh`, `sync init`, `uninstall` | done |
-| M3 | Documentation, threat model, guard for AI coding tools, CI workflow, Homebrew formula | written. CI and formula have not run anywhere but here. |
-| M4 | Publish: push, tag `v0.1.0`, fill in the formula's checksum | not started |
+| M3 | Documentation, threat model, guard for AI coding tools, CI workflow, Homebrew formula | done. CI passed on both macOS runners. |
+| M4 | Tag `v0.1.0` and publish the archive checksum for Homebrew | done |
 
 ## State on 2026-12-04
 
@@ -66,18 +66,15 @@ and replace it atomically. They follow symlinks to the target. The tests cover a
 and a retry for each command.
 
 Known, and left for later:
+
 - The zsh completion file goes to one of two directories, depending on whether oh-my-zsh is
   installed. Install and uninstall disagree when that changes in between.
 
 ## Next steps
 
-1. Push the repository. It takes a login as its owner on the machine that pushes.
-2. Turn on private vulnerability reporting in the repository settings. `SECURITY.md` sends people
+1. Turn on private vulnerability reporting in the repository settings. `SECURITY.md` sends people
    there.
-3. Decide on the architecture decision record. It is a proposal until its owner accepts it.
-4. Tag `v0.1.0`, compute the checksum of the tarball, put it into `Formula/pwdless.rb`, run
-   `brew audit`. Until then the formula cannot install anything.
-5. Watch the first CI run. Both jobs are a guess at what GitHub's macOS runners have installed.
+2. Decide on the architecture decision record. It is a proposal until its owner accepts it.
 
 ## Later
 

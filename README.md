@@ -49,6 +49,17 @@ tested on macOS 15.
 
 ## Install
 
+### Homebrew
+
+```sh
+brew tap xibaia/pwdless https://github.com/xibaia/pwdless
+brew install xibaia/pwdless/pwdless
+```
+
+Remove this installation with `brew uninstall xibaia/pwdless/pwdless`.
+
+### From a checkout
+
 ```
 git clone https://github.com/xibaia/pwdless.git
 sh pwdless/install.sh
@@ -70,7 +81,7 @@ the launcher somewhere else.
 | `pwdless rm <alias>` | Remove a host and its stored password |
 | `pwdless doctor` | Check the installation and every host |
 | `pwdless sync init <dir>` | Move the host definitions to a directory that syncs |
-| `pwdless uninstall` | Remove pwdless's files; hosts and passwords are kept |
+| `pwdless uninstall` | Remove an `install.sh` installation and keep hosts and passwords |
 
 pwdless takes no ssh options of its own. Everything after the alias is the command for the remote
 host, so nothing can be slipped in that sends the connection elsewhere or switches off the check
