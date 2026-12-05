@@ -1,10 +1,8 @@
-# For a tap: brew tap <account>/pwdless && brew install <account>/pwdless/pwdless
 class Pwdless < Formula
-  desc "Zero-prompt SSH for hosts that only accept a password, backed by the macOS Keychain"
+  desc "Password-based SSH login through the macOS Keychain"
   homepage "https://github.com/xibaia/pwdless"
   url "https://github.com/xibaia/pwdless/archive/refs/tags/v0.1.0.tar.gz"
-  # Filled in when there is a tag: shasum -a 256 v0.1.0.tar.gz
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "ece4472ed4d2548a484432501a4d4519c4f76916d450c8c5f5e1bbd8599e668a"
   license "MIT"
 
   # The Keychain is where pwdless keeps its passwords.
